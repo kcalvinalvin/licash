@@ -37,7 +37,11 @@ targets:
       - sdk: libresolv.tbd
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.licash.wallet
+        PRODUCT_BUNDLE_IDENTIFIER: $(LICASH_BUNDLE_ID)
+        # The app's identity in an App Store account, and its profile there:
+        # xcodebuild LICASH_BUNDLE_ID=<id> LICASH_PROFILE=<profile> sets them.
+        LICASH_BUNDLE_ID: org.licash.wallet
+        PROVISIONING_PROFILE_SPECIFIER: $(LICASH_PROFILE)
         INFOPLIST_FILE: Licash/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
