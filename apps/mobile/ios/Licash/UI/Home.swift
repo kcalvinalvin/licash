@@ -43,7 +43,7 @@ struct Home: View {
                         VStack(alignment: .center, spacing: 0) {
                             // Nothing works without a hub: choosing one comes first.
                             if ui.hubs.isEmpty {
-                                ChooseHub(engine: engine, ui: ui)
+                                FirstHub(engine: engine, ui: ui)
                             } else {
                                 Total(ui: ui) { money(nil) }
                                 Going(ui: ui, money: money, history: history, open: open)
@@ -290,27 +290,5 @@ private struct Unprotected: View {
         .task(id: [AnyHashable(ui.balance), AnyHashable(ui.contracts), AnyHashable(ui.hubs)]) {
             if case let .success(h) = await engine.holdings() { holdings = h }
         }
-    }
-}
-
-/// No hub yet: those announced to pick from, looked for at once, or one by
-/// the address its operator gave. What a hub is, once asked.
-private struct ChooseHub: View {
-    let engine: Engine
-    let ui: Ui
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 0) {
-                Text("Choose a hub")
-                    .textStyle(Theme.type.headlineSmall)
-                    .accessibilityIdentifier("choose-hub")
-                Info(title: "Hubs", text: HUB_MEANS)
-            }
-            .frame(maxWidth: .infinity)
-            Group(title: "") { FoundHubs(engine: engine, ui: ui, auto: true) }
-            Group(title: "Or its address") { AddHub(engine: engine, action: "Connect") }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

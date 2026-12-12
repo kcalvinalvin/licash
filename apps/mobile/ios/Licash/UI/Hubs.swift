@@ -322,8 +322,9 @@ struct FoundHubs: View {
                 Divider()
             }
             if shown?.isEmpty == true {
-                Entry(title: "None found", tag: "none-found")
-                if let none = noneFound(network: ui.network, none: ui.hubs.isEmpty) { Problem(text: none, error: false) }
+                // For a first hub, none to start with: said plainly, and the way left.
+                Entry(title: ui.hubs.isEmpty ? "No hubs available" : "None found", tag: "none-found")
+                if let none = noneFound(none: ui.hubs.isEmpty) { Problem(text: none, error: false) }
             }
             if let silent = found.flatMap({ unanswered(found: $0, tor: ui.tor) }) { Problem(text: silent, error: false) }
             if let error { Problem(text: error) }
@@ -384,15 +385,114 @@ struct FoundHubs: View {
     }
 }
 
-/// Why no hub was found, on a `network` where none may run yet, for a wallet
-/// with `none` yet: nil where nothing more is to be said.
-func noneFound(network: Network, none: Bool) -> String? {
-    network == .bitcoin && none ? NONE_ON_BITCOIN : nil
+/// Why no hub was found, for a wallet with `none` yet: where to get one.
+/// Nil where nothing more is to be said.
+func noneFound(none: Bool) -> String? {
+    none ? NONE_AVAILABLE : nil
 }
 
-/// No hub on Bitcoin yet: what to do to try it.
-let NONE_ON_BITCOIN = "Licash is in testing: hubs run on test networks only for now. " +
-    "To try it, delete this wallet (Settings, Advanced mode, Advanced) and make one with \"Use a test network\"."
+/// No hub found for a wallet without one: what to do instead.
+let NONE_AVAILABLE = "Ask a hub's operator for its address and enter it below."
+
+/// A hub shipped with the app, to start with: its address and the name shown.
+struct Known: Equatable {
+    let url: String
+    let name: String
+}
+
+/// The hubs recommended on `network`, to start with in a tap: the first
+/// that answers is used. None where none is known; then hubs are looked
+/// for on Nostr instead.
+func recommendedHubs(network: Network) -> [Known] {
+    switch network {
+    case .mutinynet: [Known(url: "https://hub.licash-mutinynet.sgn.space", name: "sgn.space")]
+    default: []
+    }
+}
+
+/// No hub yet: the one recommended for the wallet's network, in a tap; else,
+/// or once asked for another, those announced on Nostr; else one by the
+/// address its operator gave. What a hub is, once asked.
+struct FirstHub: View {
+    let engine: Engine
+    let ui: Ui
+    @SwiftUI.State private var others = false
+    @SwiftUI.State private var adding = false
+    @SwiftUI.State private var error: String? = nil
+    @SwiftUI.State private var wait = Wait()
+
+    var body: some View {
+        let recommended = recommendedHubs(network: ui.network)
+        let feel = rememberFeel()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 0) {
+                Text("Choose a hub")
+                    .textStyle(Theme.type.headlineSmall)
+                    .accessibilityIdentifier("choose-hub")
+                Info(title: "Hubs", text: HUB_MEANS)
+            }
+            .frame(maxWidth: .infinity)
+            if let first = recommended.first, !others {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Recommended")
+                        .textStyle(Theme.type.labelMedium)
+                        .foregroundStyle(Theme.color.primary)
+                    Text(first.name)
+                        .textStyle(Theme.type.titleLarge)
+                        .accessibilityIdentifier("recommended-hub")
+                    Text("Holds your balance and moves it for you.")
+                        .textStyle(Theme.type.bodyMedium)
+                        .foregroundStyle(Theme.color.onSurfaceVariant)
+                    Spacer().frame(height: 16)
+                    BigButton(
+                        text: adding ? "Connecting…" : "Use this hub",
+                        enabled: !adding,
+                        busy: adding
+                    ) {
+                        adding = true
+                        error = nil
+                        Task {
+                            // The first that answers.
+                            var last: Error? = nil
+                            for known in recommended {
+                                switch await engine.addHub(url: known.url, announced: known.name) {
+                                case .success:
+                                    feel.confirm()
+                                    adding = false
+                                    return
+                                case .failure(let e):
+                                    last = e
+                                }
+                            }
+                            feel.reject()
+                            if let last { error = "\(name(url: first.url)): \(explain(e: last))" }
+                            // Not reached: the others to choose from instead.
+                            others = true
+                            adding = false
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("use-recommended")
+                    Waited(wait: wait)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.color.surfaceContainer, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.top, 16)
+                TextButton(onClick: { others = true }, enabled: !adding) { Text("Choose another") }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("choose-another")
+            } else {
+                if let error { Problem(text: error) }
+                Group(title: "") { FoundHubs(engine: engine, ui: ui, auto: true) }
+                Group(title: "Or its address") { AddHub(engine: engine, action: "Connect") }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .rememberWait(wait: wait, waiting: adding)
+    }
+}
 
 /// Something that went wrong, or to know, in a line under what it is about.
 struct Problem: View {

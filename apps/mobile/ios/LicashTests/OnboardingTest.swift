@@ -25,11 +25,18 @@ class OnboardingTest: XCTestCase {
         )
     }
 
-    func test_no_hub_on_bitcoin_says_how_to_try_it_and_nothing_elsewhere() {
-        XCTAssertEqual(noneFound(network: .bitcoin, none: true), NONE_ON_BITCOIN)
-        // A wallet with a hub already, or on a test network: only "None found".
-        XCTAssertNil(noneFound(network: .bitcoin, none: false))
-        XCTAssertNil(noneFound(network: .mutinynet, none: true))
-        XCTAssertNil(noneFound(network: .signet, none: true))
+    func test_no_hub_found_for_a_first_one_says_where_to_get_one_on_any_network() {
+        XCTAssertEqual(noneFound(none: true), NONE_AVAILABLE)
+        // A wallet with a hub already: only "None found".
+        XCTAssertNil(noneFound(none: false))
+        // Nothing says a network has no hubs: that is for discovery to find.
+        XCTAssertFalse(NONE_AVAILABLE.contains("test network"))
+    }
+
+    func test_a_hub_is_recommended_on_mutinynet_only() {
+        XCTAssertEqual(recommendedHubs(network: .mutinynet).map(\.url), ["https://hub.licash-mutinynet.sgn.space"])
+        for network in [Network.bitcoin, .signet, .regtest] {
+            XCTAssertTrue(recommendedHubs(network: network).isEmpty)
+        }
     }
 }
